@@ -34,8 +34,13 @@ def get_icloud_location(config):
     code_2fa = config["apple"].get("code_2fa")
 
     api = PyiCloudService(
-        email, password=password, cookie_directory=config["apple"]["cookie_directory"]
+        email,
+        password=password,
+        cookie_directory=config["apple"]["cookie_directory"],
+        authenticate=False,
     )
+    # Ask Apple for an extended login instead of just validating the saved session.
+    api.authenticate(force_refresh=True)
 
     if api.requires_2fa:
         print("Two-factor authentication required.")

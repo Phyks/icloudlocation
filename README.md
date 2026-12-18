@@ -66,6 +66,12 @@ cat config.ini | ./.venv/bin/python post_icloud_location.py
 
 Use a `cron` daemon to run it periodically at the frequency of your choice.
 
+Each run asks Apple for an extended login using the saved iCloud session when
+available. `pyicloud` saves any updated cookies or tokens in `cookie_directory`.
+Apple controls how long it trusts the session and can still require a fresh 2FA
+code. If your installed `pyicloud` does not support this login flow, update it
+with `./.venv/bin/pip install --upgrade -r requirements.txt`.
+
 
 ## License
 
