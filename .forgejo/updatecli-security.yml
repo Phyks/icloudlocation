@@ -1,0 +1,35 @@
+name: Update vulnerable Python dependencies
+
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ or (env "UPDATECLI_FORGEJO_URL") (requiredEnv "FORGEJO_SERVER_URL") }}'
+      owner: '{{ requiredEnv "FORGEJO_REPOSITORY_OWNER" }}'
+      repository: '{{ requiredEnv "UPDATECLI_REPOSITORY" }}'
+      branch: '{{ or (env "UPDATECLI_BASE_BRANCH") "master" }}'
+      workingbranchprefix: updatecli-security
+
+targets:
+  requirements:
+    name: Apply OSV fixes to requirements.txt
+    kind: shell
+    scmid: forgejo
+    disablesourceinput: true
+    spec:
+      command: uv run --no-project --python 3.13 --with packaging==26.4 python .forgejo/update-requirements.py security
+      environments:
+        - name: PATH
+        - name: HOME
+        - name: UPDATECLI_SECURITY_REPORT
+      changedif:
+        kind: file/checksum
+        spec:
+          files:
+            - requirements.txt
+
+actions:
+  pull-request:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: '[security] Update vulnerable Python dependencies'

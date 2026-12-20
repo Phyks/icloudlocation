@@ -9,7 +9,7 @@ Nextcloud Maps/Dawarich, so that you get access to the full history.
 
 ## Installation
 
-First, git clone and install required dependencies:
+First, git clone and install the dependencies with Python 3.10 or newer:
 
 ```bash
 git clone …
@@ -39,7 +39,7 @@ token.
 Run `icloud` program a first time to ensure everything is running smooth:
 
 ```bash
-./.venv/bin/icloud --username apple_username
+./.venv/bin/icloud auth login --username apple_username --session-dir /path/to/cookie_directory
 ```
 
 ### Using 2FA
@@ -69,8 +69,8 @@ Use a `cron` daemon to run it periodically at the frequency of your choice.
 Each run asks Apple for an extended login using the saved iCloud session when
 available. `pyicloud` saves any updated cookies or tokens in `cookie_directory`.
 Apple controls how long it trusts the session and can still require a fresh 2FA
-code. If your installed `pyicloud` does not support this login flow, update it
-with `./.venv/bin/pip install --upgrade -r requirements.txt`.
+code. After pulling updated dependency pins, install them with
+`./.venv/bin/pip install -r requirements.txt`.
 
 
 ## License

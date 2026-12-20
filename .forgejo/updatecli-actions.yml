@@ -1,0 +1,29 @@
+name: Update Forgejo action pins
+
+scms:
+  forgejo:
+    kind: gitea
+    spec:
+      url: '{{ or (env "UPDATECLI_FORGEJO_URL") (requiredEnv "FORGEJO_SERVER_URL") }}'
+      owner: '{{ requiredEnv "FORGEJO_REPOSITORY_OWNER" }}'
+      repository: '{{ requiredEnv "UPDATECLI_REPOSITORY" }}'
+      branch: '{{ or (env "UPDATECLI_BASE_BRANCH") "master" }}'
+
+autodiscovery:
+  scmid: forgejo
+  actionid: pull-request
+  crawlers:
+    github/action:
+      rootdir: .forgejo
+      files:
+        - update-dependencies.yml
+        - update-security.yml
+      digest: true
+      age:
+        minimum: 7d
+
+actions:
+  pull-request:
+    kind: gitea/pullrequest
+    scmid: forgejo
+    title: Update Forgejo action pins
