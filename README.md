@@ -2,9 +2,8 @@ iCloud to self-host location backend
 ====================================
 
 Apple iCloud "Find My" only lets you see your latest position, but sometimes
-you want to scroll back in time and find previous positions. This scripts
-autoamtically scrapes your iPhone location from iCloud and stores it in
-Nextcloud Maps/Dawarich, so that you get access to the full history.
+you want to scroll back in time and find previous positions. This daemon periodically reads your iPhone location from iCloud and stores it in
+Nextcloud Maps or Dawarich so you can view the location history.
 
 
 ## Installation
@@ -25,53 +24,92 @@ cp config.example.ini config.ini
 $EDITOR config.ini
 ```
 
-Beware that your credentials will be stored in plaintext. You might want to
-enable 2FA everywhere and only run it on a trusted machine/environment (disk
-encryption, etc.). `cat`ing config in the following commands is here to help
-you add an extra layer of security at rest (symmetric GPG, etc.) on your
-config file (beware, secret data will still be available to anyone having
-access to your files when your system is up).
+Keep the configured `cookie_directory` private: it contains session data. If
+you put credentials in `config.ini`, keep that file private too. Use a dedicated
+backend token where supported.
+Run only one process per cookie directory, including when using the `icloud`
+CLI to update the same session.
 
-For the Nextcloud/Dawarich part, you might want to use a dedicated access
-token.
+### Apple password and saved sessions
 
+You can leave `apple.password` out of the INI. PyiCloud can reuse a saved
+session, but if Apple stops accepting that session, a fresh login may need
+your password and, in some cases, interactive verification.
 
-Run `icloud` program a first time to ensure everything is running smooth:
+- **System keyring:** Run `icloud auth login` as the daemon's user with the
+  same account and `--session-dir` as the daemon, and choose to save the
+  password. The keyring must be accessible and unlocked when the daemon starts.
+- **Headless systemd service:** Point `ICLOUD_PASSWORD_FILE` at a UTF-8
+  file containing only the password. With systemd, provision an encrypted
+  credential and add these settings under `[Service]`:
+
+  ```ini
+  LoadCredentialEncrypted=apple-password:/etc/credstore.encrypted/apple-password
+  Environment=ICLOUD_PASSWORD_FILE=%d/apple-password
+  ```
+
+  The environment variable contains the file path. The file takes precedence
+  over `apple.password`, which remains supported for existing setups.
+- **Saved session only:** Sign in interactively as described below and decline
+  to save the password. Run the daemon without a password source. To skip
+  keyring lookup in this mode, set `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring`
+  for the daemon. If Apple rejects the saved session and requires a new sign-in,
+  stop the daemon, sign in again, and restart it.
+
+### Backend credentials
+
+For Nextcloud, omit `nextcloud.password` and point `NEXTCLOUD_PASSWORD_FILE`
+at a UTF-8 file containing the Nextcloud app password. For Dawarich, omit
+`dawarich.api_key` and point `DAWARICH_API_KEY_FILE` at a UTF-8 file containing
+the API key. A configured file takes precedence over the corresponding INI
+value. Existing INI credentials still work when no file is configured.
+
+For an encrypted systemd credential, use the matching pair under `[Service]`:
+
+```ini
+# Nextcloud
+LoadCredentialEncrypted=nextcloud-password:/etc/credstore.encrypted/nextcloud-password
+Environment=NEXTCLOUD_PASSWORD_FILE=%d/nextcloud-password
+
+# Dawarich
+LoadCredentialEncrypted=dawarich-api-key:/etc/credstore.encrypted/dawarich-api-key
+Environment=DAWARICH_API_KEY_FILE=%d/dawarich-api-key
+```
+
+## Usage
+
+Replace any existing cron job with a single long-running process:
+
+```bash
+./.venv/bin/python post_icloud_location.py --config config.ini
+```
+
+The process runs in the foreground for use under a supervisor such as systemd.
+It polls immediately, then every 300 seconds by default. Each poll asks Find My
+for a location fix, which can use device battery. The daemon keeps one PyiCloud
+client and asks Apple for an extended login every 3600 seconds by default.
+PyiCloud persists session updates in `cookie_directory` and handles Find My
+reauthentication if Apple rejects the live session. Set `poll_interval` and
+`token_refresh_interval` in `[daemon]` to change the intervals (in seconds).
+A failed poll or post is logged and the daemon tries again on the next poll.
+
+Pass `--once` for a single poll and upload, or omit `--config` to read the INI
+from stdin. `--once` exits nonzero if no location was posted.
+
+### Does Find My need 2FA?
+
+Usually no verification code is needed for Find My. The daemon uses PyiCloud's
+[documented `pause_2fa` mode](https://github.com/timlaing/pyicloud/blob/2026.12.4/docs/guides/authentication.md#minimal-authentication-for-find-my-pause_2fa)
+and can reuse a saved trusted session when one is available. You can leave 2FA
+enabled on your Apple Account and remove any `code_2fa` entry from the INI.
+
+Apple decides whether limited access is available and how long sessions last.
+If Apple requires verification before granting Find My access, stop the daemon,
+sign in interactively using the same account and cookie directory, then restart:
 
 ```bash
 ./.venv/bin/icloud auth login --username apple_username --session-dir /path/to/cookie_directory
 ```
-
-### Using 2FA
-
-If you enabled 2FA on your Apple iCloud account, you can request the 2FA code
-beforehand by :
-If your device is online:
-    Go to Settings > [your name].
-    Tap Sign-In & Security > Two Factor Authentication.
-    Tap Get Verification Code
-If your device is offline: 
-    Go to Settings > [your name].
-    Tap Sign-In & Security.
-    A message says "Account Details Unavailable." Tap Get Verification Code.
-Put this 2FA code in the config.ini file, you have one minute to run the command line in the next section.
-
-
-
-## Usage
-
-```bash
-cat config.ini | ./.venv/bin/python post_icloud_location.py
-```
-
-Use a `cron` daemon to run it periodically at the frequency of your choice.
-
-Each run asks Apple for an extended login using the saved iCloud session when
-available. `pyicloud` saves any updated cookies or tokens in `cookie_directory`.
-Apple controls how long it trusts the session and can still require a fresh 2FA
-code. After pulling updated dependency pins, install them with
-`./.venv/bin/pip install -r requirements.txt`.
-
 
 ## License
 
